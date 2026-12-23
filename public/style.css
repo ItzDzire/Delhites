@@ -385,3 +385,17 @@ textarea[name=receipt]{height:112px;resize:vertical;font-size:.9rem}
 .repay .field,.repay .primary{margin-top:16px;width:100%}
 .repay .remaining{margin-top:8px;font-size:.93rem;color:var(--jade)}
 @media(max-width:380px){.scan svg{display:none}}
+.splitMode{grid-template-columns:1fr 1fr 1.55fr}
+.splitMode button{font-size:.85rem;padding:3px 2px}
+.exactHint{margin:0 0 12px}
+.byExact .participant{display:flex;align-items:center;gap:8px;border-top:1px solid var(--rule)}
+.byExact .participant label{flex:1;min-width:0;border:0;min-height:57px;gap:8px}
+.byExact .check{order:-2}
+.byExact .portion{display:none}
+.exactBox{width:40%;max-width:155px}
+.exactBox input:not([type=checkbox]){padding:9px 6px 9px 25px;font-size:1rem}
+.exactBox span{left:9px}
+.exactBox input[aria-invalid=true]{border-color:#af301e}
+.byExact .splitSummary{padding:9px;background:#e1f7ee;border-radius:10px;font-size:.93rem}
+.byExact .splitSummary.negative{background:#ffe5dc;color:#942b15}
+@media(max-width:380px){.byExact .avatar{display:none}.splitMode button{font-size:.78rem}}

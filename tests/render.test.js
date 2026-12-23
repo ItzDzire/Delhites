@@ -107,7 +107,10 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   const ratio={title:'Cab',date:'2026-12-23',paid:[0,0,0,60000,0],selected:[true,true,false,false,true],parts:[1,2,0,0,3],share:[10000,20000,0,0,30000]}
   for(const change of [{parts:[0,2,0,0,3]},{parts:[1,2,0,0,2]},{parts:null},{share:[10001,19999,0,0,30000]}])
     await call('api/group',{version:0,data:{names,items:[{...ratio,...change}]}},400)
-  const data={names,items:[{title:'Lunch',paid:[0,0,0,0,120000],share:[40000,40000,0,0,40000]},ratio]}
+  const exact={title:'Snacks',exact:true,paid:[0,0,0,9000,0],selected:[true,true,false,false,true],share:[1501,2499,0,0,5000]}
+  for(const change of [{parts:[1,2,0,0,3]},{selected:undefined},{share:[1500,2499,0,0,5000]},{share:[1500,2499,1,0,5000]}])
+    await call('api/group',{version:0,data:{names,items:[{...exact,...change}]}},400)
+  const data={names,items:[{title:'Lunch',paid:[0,0,0,0,120000],share:[40000,40000,0,0,40000]},ratio,exact]}
   await call('api/group',{version:0,data:{...data,items:[{...data.items[0],date:'2026-02-30'}]}},400)
   await call('api/group',{version:0,data},204)
   await call('api/group',{version:0,data},409)

@@ -71,3 +71,14 @@ export function ratioLabel(bill,people) {
   if (!bill.parts) return ''
   return bill.parts.map((weight,i)=>weight ? people[i]+' × '+weight : '').filter(Boolean).join(' · ')
 }
+
+// Blank amounts require a decision. An explicit zero is valid.
+export function exactAmounts(values,selected){
+  const shares=values.map((raw,i)=>{
+    if(!selected[i]) return 0
+    const value=raw.trim()
+    if(/^(?:0{1,9}(?:\.0{0,2})?|\.00?)$/.test(value))return 0
+    return parseAmount(value)||null
+  })
+  return {shares,assigned:sum(shares),complete:!shares.includes(null)}
+}

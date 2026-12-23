@@ -2,7 +2,7 @@ import {enableInstall} from './install.js'
 import {scanReceipt} from './receipt.js'
 import {categories,today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
 import {names} from './names.js'
-import {sum, equal, weighted, maxParts, ratioLabel, members, isEven, resizeGroup, parseAmount} from './split.js'
+import {sum, equal, exactAmounts, weighted, maxParts, ratioLabel, members, isEven, resizeGroup, parseAmount} from './split.js'
 
 const $ = (selector, parent = document) => parent.querySelector(selector)
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -252,6 +252,9 @@ async function save(data,reset=false,clearAll=false){
     else notice(e.message)
   } finally {saving=false; $('.home').inert=false; modal.inert=false}
 }
+function exactLabel(bill,people){
+  return people.map((name,i)=>bill.selected[i]?name+' '+money(bill.share[i]):'').filter(Boolean).join(' · ')
+}
 function render(){
   const {names:people,items}=group
   const {paid,share,net,payments:due}=report(group)
@@ -274,7 +277,7 @@ function render(){
   $('#items').innerHTML=items.map((bill,index)=>{
     if(category && (bill.category||'Other')!==category) return ''
     const selected=members(bill)
-    const who=bill.parts?ratioLabel(bill,people):selected.every(Boolean)?'everyone':people.filter((_,i)=>selected[i]).join(', ')
+    const who=bill.exact?exactLabel(bill,people):bill.parts?ratioLabel(bill,people):selected.every(Boolean)?'everyone':people.filter((_,i)=>selected[i]).join(', ')
     return `<button class="item" data-index="${index}">${avatar("",bill.paid.findIndex(Boolean))}<span><strong>${esc(bill.title)}</strong>
       <small>${esc(bill.category||'Other')} · ${labelDate(bill.date)} · Paid by ${esc(people[bill.paid.findIndex(Boolean)])} · Shared by ${esc(who)}</small></span>
       <b>${money(sum(bill.paid))}</b> ✎</button>`
@@ -300,6 +303,7 @@ function refreshParticipantNames(container){
     const name=group.names[i]
     $('label',row).children[1].textContent=name
     $('input',row).setAttribute('aria-label','Include '+name)
+    $('.exactBox input',row).setAttribute('aria-label','Amount for '+name)
     $('select',row).setAttribute('aria-label','Parts for '+name)
     $('.minus',row).setAttribute('aria-label','Decrease parts for '+name)
     $('.plus',row).setAttribute('aria-label','Increase parts for '+name)
@@ -337,7 +341,8 @@ function expense(parent,index=-1){
   billDate.required=!bill || !!bill.date
   billDate.value=bill?(bill.date||''):today()
   let selected=bill?[...members(bill)]:names.map(()=>true)
-  let ratio=!!bill?.parts
+  let mode=bill?.parts?'ratio':bill && (bill.exact||!isEven(bill))?'exact':'equal'
+  const fields=[]
   const weights=names.map((_,i)=>bill?.parts?.[i] || 1)
   parent.replaceChildren(form)
   const noteButton=$('.noteLink',form)
@@ -353,7 +358,7 @@ function expense(parent,index=-1){
     note.value=bill.title
     amount.value=sum(bill.paid)/100
     $('.primary',form).textContent='Save changes'
-    $('.warning',form).hidden=ratio||isEven(bill)
+
     $('.danger',form).hidden=false
     $('.danger',form).onclick=()=>confirmChange('Delete expense','<p>Remove “'+esc(bill.title)+'” from the group?</p>',
       ()=>save({...group,items:group.items.filter((_,i)=>i!==index)}))
@@ -378,29 +383,45 @@ function expense(parent,index=-1){
     select.onchange=()=>{weights[i]=Number(select.value);update()}
     $('.minus',stepper).onclick=()=>{if(weights[i]>1) weights[i]--;update()}
     $('.plus',stepper).onclick=()=>{if(weights[i]<maxParts) weights[i]++;update()}
-    row.append(label,stepper)
+    const box=document.createElement('span')
+    box.className='amount exactBox'
+    box.innerHTML='<span>₹</span><input inputmode="decimal" maxlength="12" placeholder="0.00" autocomplete="off">'
+    const field=$('input',box)
+    if(bill && selected[i])field.value=(bill.share[i]/100).toFixed(2)
+    field.oninput=update
+    fields.push(field)
+    row.append(label,stepper,box)
     $('.participants',form).append(row)
   })
   payer.value=bill?bill.paid.findIndex(Boolean):slot
   refreshParticipantNames(form)
   const modeButtons=form.querySelectorAll('.splitMode button')
   modeButtons.forEach(button=>button.onclick=()=>{
-    ratio=button.dataset.mode==='ratio'
+    mode=button.dataset.mode
     update()
   })
   function update(){
-    const total=parseAmount(amount.value), count=selected.filter(Boolean).length
+    const exact=mode==='exact', ratio=mode==='ratio'
+    const {shares:manual,assigned,complete}=exactAmounts(fields.map(f=>f.value),selected)
+    const auto=exact&&!amount.value.trim()
+    const total=auto?assigned:parseAmount(amount.value), count=selected.filter(Boolean).length
+    amount.required=!exact
+    amount.placeholder=auto?(assigned?(assigned/100).toFixed(2):'Auto'):'0.00'
+    form.classList.toggle('byExact',exact)
+    $('.exactHint',form).hidden=!exact
     const parts=weights.map((n,i)=>selected[i]?n:0)
-    const shares=ratio?weighted(total,parts):equal(total,selected)
+    const shares=exact?manual:ratio?weighted(total,parts):equal(total,selected)
     form.classList.toggle('byRatio',ratio)
     $('.ratioHint',form).hidden=!ratio
-    modeButtons.forEach(b=>b.setAttribute('aria-pressed',ratio===(b.dataset.mode==='ratio')))
+    modeButtons.forEach(b=>b.setAttribute('aria-pressed',mode===b.dataset.mode))
     form.querySelectorAll('.numbers button').forEach((b,i)=>b.setAttribute('aria-pressed',count===i+1))
     form.querySelectorAll('.participant').forEach((row,i)=>{
       const l=$('label',row)
       l.classList.toggle('included',selected[i])
       $('input',l).checked=selected[i]
       $('.portion',l).textContent=selected[i]&&total?money(shares[i]):'—'
+      $('.exactBox',row).hidden=fields[i].disabled=!exact||!selected[i]
+      fields[i].setAttribute('aria-invalid',String(exact&&manual[i]===null&&!!fields[i].value))
       $('.stepper',row).hidden=!ratio||!selected[i]
       $('select',row).value=weights[i]
       $('.minus',row).disabled=weights[i]<=1
@@ -410,7 +431,20 @@ function expense(parent,index=-1){
       !total&&amount.value?'Enter a positive total up to ₹10,00,00,000 with up to two decimal places.':
       ratio?'Ratio '+parts.filter(Boolean).join(' : ')+' · '+sum(parts)+(sum(parts)===1?' part':' parts'):
       !total?'':total%count?'Extra paise are allocated in group order.':money(total/count)+' each'
-    $('.primary',form).disabled=!total||!count
+    const summary=$('.splitSummary',form)
+    const mismatch=exact && (!complete || assigned!==total || assigned>1e10)
+    if(exact && count){
+      const gap=total-assigned
+      summary.textContent=assigned>1e10?'Total exceeds ₹10,00,00,000.':
+        !auto&&!total?'Enter a valid bill total or leave it blank.':
+        manual.some((v,i)=>v===null&&fields[i].value.trim())?'Enter non-negative amounts with up to two decimal places.':
+        gap<0?money(gap)+' over the bill total':
+        gap>0?money(gap)+' left to assign':
+        !complete?money(assigned)+' assigned · Fill every selected share, including zeros.':
+        !total?'Enter at least one positive amount.':'Total · '+money(assigned,true)
+    }
+    summary.classList.toggle('negative',exact && assigned>total)
+    $('.primary',form).disabled=!total||!count||mismatch
     return {total,shares,parts}
   }
   amount.oninput=update
@@ -418,9 +452,9 @@ function expense(parent,index=-1){
   form.onsubmit=e=>{
     e.preventDefault()
     const {total,shares,parts}=update()
-    if(!total||!selected.some(Boolean))return
+    if($('.primary',form).disabled)return
     const entry={category:category.value,...(receipt.value.trim()?{receipt:receipt.value.trim()}:{}),...(billDate.value?{date:billDate.value}:{}),title:note.value.trim()||'Expense',
-      paid:names.map((_,i)=>+payer.value===i?total:0),selected:[...selected],share:shares,...(ratio?{parts}:{})}
+      paid:names.map((_,i)=>+payer.value===i?total:0),selected:[...selected],share:shares,...(mode==='ratio'?{parts}:mode==='exact'?{exact:true}:{})}
     const items=bill?group.items.map((x,i)=>i===index?entry:x):[entry,...group.items]
     save({...group,items},!bill)
   }
@@ -487,7 +521,7 @@ $('.reportLink').onclick=()=>{
         <h3>Net movement this month</h3><p class="sub">Includes repayments made this month. Use Who pays whom for current debts.</p>
         ${payments.map(p=>`<div class="payment">${esc(people[p.from])} pays ${esc(people[p.to])}<strong>${money(p.amount)}</strong></div>`).join('')||'<p>Everyone is settled up.</p>'}
         <h3>Expense details</h3>
-        ${items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(b=>`<div class="payment"><span>${esc(b.title)}<br><small>${esc(b.category||'Other')} · ${labelDate(b.date)} · ${esc(people[b.paid.findIndex(Boolean)])} paid${b.parts?'<br>'+esc(ratioLabel(b,people)):''}</small></span><strong>${money(sum(b.paid))}</strong></div>`).join('')}`:
+        ${items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(b=>`<div class="payment"><span>${esc(b.title)}<br><small>${esc(b.category||'Other')} · ${labelDate(b.date)} · ${esc(people[b.paid.findIndex(Boolean)])} paid${b.exact?'<br>'+esc(exactLabel(b,people)):b.parts?'<br>'+esc(ratioLabel(b,people)):''}</small></span><strong>${money(sum(b.paid))}</strong></div>`).join('')}`:
       '<p class="empty">No expenses for this month.</p>'}`
     const download=$('.period button')
     download.disabled=!items.length&&!data.repayments.length

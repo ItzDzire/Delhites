@@ -38,7 +38,7 @@ export function csv(names, period, data) {
     ...data.payments.map(p=>[names[p.from],names[p.to],rupees(p.amount)]),
     [],['Date','Expense','Payer','Amount',...names.map(name=>'Share · '+name),'Split method','Ratio parts','Category','Receipt items'],
     ...data.items.map(b=>[b.date||'Undated',b.title,names[b.paid.findIndex(Boolean)],rupees(sum(b.paid)),...b.share.map(rupees),
-      b.parts?'Ratio':isEven(b)?'Equal':'Custom',ratioLabel(b,names),b.category||'Other',b.receipt||''])]
+      b.exact?'Exact amounts':b.parts?'Ratio':isEven(b)?'Equal':'Custom',ratioLabel(b,names),b.category||'Other',b.receipt||''])]
   // Quote every cell and neutralise spreadsheet formulas in user-supplied text.
   return '\ufeff'+rows.map(row=>row.map(value=>{
     const text = /^[\s\u0000-\u001f]*[=+@-]/.test(value) && !/^-\d+\.\d\d$/.test(value) ? "'"+value : value

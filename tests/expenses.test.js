@@ -22,3 +22,12 @@ test('repayments do not inflate spending or alter original shares',()=>{
  assert.deepEqual(report(group).payments,[])
  assert.deepEqual(report(group).share,bill.share)
 })
+import {exactAmounts} from '../public/split.js'
+test('exact shares preserve paise, ignore excluded amounts and distinguish zero from blank',()=>{
+ const selected=[true,true,false,true,true]
+ const data=exactAmounts(['12.34','0','999','56','.01'],selected)
+ assert.deepEqual(data,{shares:[1234,0,0,5600,1],assigned:6835,complete:true})
+ for(const bad of ['','0.005','-2','NaN','1e2','+1']){
+   assert.equal(exactAmounts([bad],[true]).complete,false)
+ }
+})

@@ -61,3 +61,7 @@ Scan receipt accepts JPG, PNG and WebP images up to 12 MB. A browser worker load
 Under Who pays whom, choose Mark as settled and confirm the amount already transferred. Reduce the prefilled amount for a partial repayment. This records a payment and never sends money. Any signed-in group member can record repayments and undo the latest one in Repayment history. Payments remain in history if a bill changes, so the suggested transfers may reverse. Clear all explicitly removes both bills and repayments. Monthly net movement includes repayments dated in that month. The dashboard shows the all-time balance.
 
 Deploy with the updated package and lockfile. The build serves the new app module and the Node server serves pinned OCR resources. No external OCR key or new database migration is required.
+
+## Exact amounts
+
+Choose Exact amounts and type a rupee value for each selected person, including zero where applicable. Leave the total blank to calculate it automatically, or enter a bill total to check the amounts against it. Each share supports two decimal places. The payer can be outside the selection. History and reports retain the exact shares.

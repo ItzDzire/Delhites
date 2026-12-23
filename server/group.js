@@ -26,10 +26,12 @@ export async function POST(r) {
     (i) => str(i?.title) && (i.category===undefined || categories.includes(i.category)) &&
       (i.receipt===undefined || (typeof i.receipt==='string' && i.receipt.length<=3000)) && (i.date === undefined || validDate(i.date)) && valid(i.paid) && valid(i.share) && (i.selected === void 0 || Array.isArray(i.selected) && i.selected.length === 5 && i.selected.every(
       (v2, j) => typeof v2 === "boolean" && (v2 || i.share[j] === 0)
-    )) && i.paid.filter((v2) => v2 > 0).length === 1 && sum(i.paid) === sum(i.share) && (i.parts === undefined || validRatio(i))
+    )) && i.paid.filter((v2) => v2 > 0).length === 1 && sum(i.paid) === sum(i.share) && (i.exact === undefined
+      ? i.parts === undefined || validRatio(i)
+      : i.exact === true && i.parts === undefined && Array.isArray(i.selected))
   ))
     return new Response(null, { status: 400 });
-  const legacy = d.items.filter((bill) => bill.parts === undefined && !isEven(bill));
+  const legacy = d.items.filter((bill) => !bill.exact && bill.parts === undefined && !isEven(bill));
   if (d.repayments!==undefined && (!Array.isArray(d.repayments)||d.repayments.length>5000))
     return new Response(null,{status:400})
   if(v===0 && d.repayments?.length) return new Response(null,{status:400})
