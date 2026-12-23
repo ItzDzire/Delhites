@@ -1,0 +1,332 @@
+import {names} from './names.js'
+import {sum, equal, members, isEven, settle, resizeGroup, parseAmount} from './split.js'
+
+const $ = (selector, parent = document) => parent.querySelector(selector)
+const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const avatar = (name,i) => `<span class="avatar tone${i}" aria-hidden="true"></span>`
+const money = (n, full=false) => '₹'+(Math.abs(n)/100).toLocaleString('en-IN',{minimumFractionDigits:full || n%100 ? 2 : 0,maximumFractionDigits:2})
+const login = $('.login'), modal = $('dialog')
+let slot, version = -1, group = {names,items:[]}, saving = false
+const source = location.pathname.replace(/\/$/,'') === '/source'
+async function api(endpoint, body) {
+  const res = await fetch('/api/'+endpoint, body ? {
+    method:'POST', headers:{'Content-Type':'application/json','X-Delhites':'1'}, body:JSON.stringify(body)
+  } : {cache:'no-store'})
+  const result = await res.json().catch(()=>({}))
+  if (!res.ok) {
+    if (res.status === 401 && slot != null) location.reload()
+    throw Object.assign(Error(result.error || 'Could not complete the request. Please retry.'),{status:res.status})
+  }
+  return result
+}
+function handle(button, action, container) {
+  return async e => {
+    e.preventDefault()
+    if(button.disabled) return
+    button.disabled = true
+    const error = $('[role=alert]',container)
+    error.textContent = ''
+    try { await action() }
+    catch(err) { error.textContent = err.name==='NotAllowedError' ? 'Passkey cancelled or unavailable. Try your password.' : err.message }
+    finally { button.disabled = false }
+  }
+}
+function password(container,label,submit,action,create=false,before='') {
+  const form = document.createElement('form')
+  form.className = 'access'
+  const field = (id,text) => `<div class="field"><label for="${id}">${text}</label><div class="passField">
+    <input id="${id}" name="${id}" type="password" autocomplete="${create?'new':'current'}-password" required minlength="${create?8:1}" maxlength="128">
+    <button type="button">Show</button></div></div>`
+  form.innerHTML = before+field('password',label)+(create?field('repeat','Confirm password'):'')+
+    '<p role="alert"></p><button class="primary">'+submit+'</button>'
+  container.append(form)
+  form.querySelectorAll('.passField button').forEach(button=>button.onclick=()=>{
+    const input = button.previousElementSibling
+    input.type = input.type==='text'?'password':'text'
+    button.textContent = input.type==='text'?'Hide':'Show'
+  })
+  form.onsubmit = handle($('.primary',form),async()=>{
+    const value = form.elements.password.value
+    if(create && value!==form.elements.repeat.value) throw Error('Passwords do not match.')
+    await action(value)
+  },form)
+  return form
+}
+async function start() {
+  try {
+    const status = await api('account')
+    if(status.slot!=null) return enter(status.slot)
+    login.innerHTML = '<h1>Who’s signing in?</h1><p>Choose your profile to split expenses.</p><div class="roster"></div>'
+    // Portrait order differs from the persistent account and ledger slots.
+    const profileSlots = [0,1,3,2,4]
+    profileSlots.forEach(i=>{
+      const name = names[i]
+      const first = !status.registered.includes(i)
+      const button = document.createElement('button')
+      button.className="tone"+i
+      button.innerHTML = avatar(name,i)+"<strong>"+name+"</strong>"+'<small>'+(first?'Set password':'Sign in')+'</small>'
+      $('.roster').append(button)
+      button.onclick = ()=>{
+        login.replaceChildren()
+        const key = status.withKeys.includes(i) && window.PublicKeyCredential
+        const form = password(login,first?'Create password (8+ characters)':'Password',first?'Create password':'Sign in',
+          async password=>enter((await api('account',{slot:i,password,code:form.elements.code?.value,action:first?'register':'login'})).slot),first,
+          `<div class="row"><span class="person">${avatar(name,i)}${name}</span><button type="button">Change</button></div>
+          <input class="accountName" autocomplete="username" value="${name}" readonly>
+          ${first && status.needsCode?'<label class="field">Group setup code<input type="password" name="code" required maxlength="128" autocomplete="off"></label>':''}
+          ${key?'<button type="button" class="keyLogin">Use a passkey</button><p class="keyHint">Fingerprint, face or device PIN</p><div class="divider">or</div>':''}`)
+        $('.row button',form).onclick=start
+        if(key) $('.keyLogin').onclick = handle($('.keyLogin'),async()=>{
+          const {options} = await api('passkeys',{action:'begin',slot:i})
+          const response = await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options})
+          enter((await api('passkeys',{action:'login',slot:i,response})).slot)
+        },form)
+        (form.elements.code || $('#password')).focus()
+      }
+    })
+  } catch { login.innerHTML='<p>Could not load your group.</p><button>Retry</button>'; $('button',login).onclick=start }
+}
+function enter(i) {
+  slot=i
+  $('header').hidden=false
+  login.replaceChildren()
+  $('.signout').innerHTML=avatar(names[i],i)+'<span>'+esc(names[i])+'</span>Sign out'
+  $('.signout').onclick=async()=>{
+    try { await api('account',{action:'logout'}); location.replace('/') }
+    catch { alert('Sign out failed. Please retry.') }
+  }
+  if(source) return showSource()
+  $('.welcome').hidden=true
+  $('.home').hidden=false
+  sync()
+  setInterval(sync,7000)
+}
+function dialog(title,body='',cls='simple') {
+  modal.className=cls
+  modal.innerHTML=`<div class="row"><h2 id="heading">${title}</h2><button aria-label="Close">✕</button></div>${body}`
+  $('button',modal).onclick=()=>{if(!saving) modal.close()}
+  if(!modal.open) modal.showModal()
+}
+modal.oncancel=e=>{if(saving)e.preventDefault()}
+modal.onclose=()=>modal.replaceChildren()
+$('.manageKeys').onclick=async()=>{
+  dialog('Passkeys','<p>Loading…</p>','keyDialog')
+  try {
+    const {keys}=await api('passkeys')
+    if(!modal.open) return
+    dialog('Passkeys','<p>Use your fingerprint, face or device PIN to sign in. Your password still works.</p>','keyDialog')
+    function choose(id) {
+      dialog(id?'Remove passkey':'Add passkey','','keyDialog')
+      password(modal,'Current Delhites password',id?'Remove':'Continue',async password=>{
+        const result=await api('passkeys',{action:id?'remove':'add',slot,password,id})
+        if(!id){
+          const response=await SimpleWebAuthnBrowser.startRegistration({optionsJSON:result.options})
+          await api('passkeys',{slot,action:'save',response})
+        }
+        if(modal.open) $('.manageKeys').click()
+      })
+    }
+    for(const k of keys) {
+      const row=document.createElement('div')
+      row.className='keyRow'
+      row.innerHTML='Passkey · '+new Date(k.created).toLocaleString('en-IN')+'<button class="danger">Remove</button>'
+      $('button',row).onclick=()=>choose(k.id)
+      modal.append(row)
+    }
+    const add=document.createElement('button')
+    add.className='primary'
+    add.textContent=window.PublicKeyCredential?'Add passkey':'Passkeys unavailable on this device'
+    add.disabled=!window.PublicKeyCredential
+    add.onclick=()=>choose()
+    modal.append(add)
+  } catch(e){if(modal.open) $('p',modal).textContent=e.message}
+}
+function showSource(){
+  $('.navlink').href='/'
+  $('.navlink').textContent='Expenses'
+  $('.editGroup').hidden=true
+  password(login,'Source password','Unlock source',async password=>{
+    const {files,zip}=await api('source',{password})
+    login.replaceChildren()
+    $('.welcome').hidden=true
+    $('.source').hidden=false
+    $('.download').href='data:application/zip;base64,'+zip
+    $('#lock').onclick=()=>location.reload()
+    const pre=$('pre')
+    $('.code button').onclick=()=>copy(pre.textContent,$('.code button'))
+    for(const [path,text] of Object.entries(files)){
+      const button=document.createElement('button')
+      button.textContent=path
+      button.onclick=()=>{
+        $('.viewer .active')?.classList.remove('active')
+        button.className='active'
+        $('.code strong').textContent=path
+        pre.textContent=text
+        pre.scrollTop=0
+      }
+      $('.viewer aside').append(button)
+    }
+    $('.viewer aside button').click()
+  },false,'<h1>Source code</h1>')
+}
+async function copy(text,button){
+  try {
+    await navigator.clipboard.writeText(text)
+    const label=button.textContent
+    button.textContent='Copied'
+    setTimeout(()=>button.textContent=label,1500)
+  } catch {dialog('Copy','<textarea readonly></textarea>'); $('textarea',modal).value=text; $('textarea',modal).select()}
+}
+
+function notice(message=''){
+  $('.offline').hidden=!message
+  $('.offline').textContent=message
+}
+async function sync(){
+  if(saving||modal.open) return
+  try {
+    const snapshot=await api('group')
+    if(saving||modal.open) return
+    if(snapshot.version>version){
+      const previous=group
+      group=snapshot.data || {names,items:[]}
+      render()
+      if(version<0) expense($('#add'))
+      else if(group.names.join()!==previous.names.join()){
+        document.querySelectorAll('#add option').forEach((o,i)=>o.textContent=group.names[i])
+        document.querySelectorAll('#add .participants label').forEach((l,i)=>l.children[1].textContent=group.names[i])
+      }
+      version=snapshot.version
+      notice()
+    } else if($('.offline').textContent.includes('Retrying')) notice()
+  } catch {notice('Could not refresh balances. Retrying…')}
+}
+async function save(data,reset=false){
+  if(saving||version<0)return
+  saving=true
+  $('.home').inert=true
+  modal.inert=true
+  try{
+    await api('group',{version,data})
+    version++
+    group=data
+    if(modal.open) modal.close()
+    render()
+    notice()
+    if(reset) {expense($('#add')); if(matchMedia('(max-width:840px)').matches) $('#settle').scrollIntoView()}
+    else {
+      document.querySelectorAll('#add option').forEach((o,i)=>o.textContent=group.names[i])
+      document.querySelectorAll('#add .participants label').forEach((l,i)=>l.children[1].textContent=group.names[i])
+    }
+  } catch(e){
+    if(e.status===409){
+      if(modal.open)modal.close()
+      saving=false
+      await sync()
+      notice('Someone updated the group. Review the balances and try again.')
+    } else if(modal.open) $('[role=alert]',modal).textContent=e.message
+    else notice(e.message)
+  } finally {saving=false; $('.home').inert=false; modal.inert=false}
+}
+function render(){
+  const {names:people,items}=group
+  const totals=key=>people.map((_,i)=>sum(items.map(x=>x[key][i])))
+  const paid=totals('paid'), share=totals('share'), net=paid.map((n,i)=>n-share[i])
+  $('.editGroup').disabled=false
+  $('.overview strong').textContent=money(sum(paid),true)
+  $('.overview p').textContent=items.length+(items.length===1?' expense':' expenses')+' · 5 people'
+  $('tbody').innerHTML=people.map((name,i)=>`<tr>
+    <th scope="row"><span class="person">${avatar(name,i)}${esc(name)}</span></th>
+    <td>${money(paid[i])}</td><td>${money(share[i])}</td>
+    <td class="${net[i]>0?'positive':net[i]<0?'negative':'neutral'}">${net[i]>0?'+':net[i]<0?'−':''}${money(net[i])}</td></tr>`).join('')
+  const due=settle(net), copyButton=$('.payments button')
+  copyButton.hidden=!due.length
+  copyButton.onclick=()=>copy(due.map(p=>people[p.from]+' pays '+people[p.to]+' '+money(p.amount)).join('\n'),copyButton)
+  $('#due').innerHTML=due.map(p=>`<div class="payment"><span class="person">${avatar("",p.from)}${esc(people[p.from])}</span> <em>pays</em> <span class="person">${avatar("",p.to)}${esc(people[p.to])}</span><strong>${money(p.amount)}</strong></div>`).join('') ||
+    '<p class="empty">'+(items.length?'Everyone is settled up.':'No payments due.')+'</p>'
+  $('.history button.muted').hidden=!items.length
+  $('#items').innerHTML=items.map(bill=>{
+    const selected=members(bill)
+    const who=selected.every(Boolean)?'everyone':people.filter((_,i)=>selected[i]).join(', ')
+    return `<button class="item">${avatar("",bill.paid.findIndex(Boolean))}<span><strong>${esc(bill.title)}</strong>
+      <small>Paid by ${esc(people[bill.paid.findIndex(Boolean)])} · Shared by ${esc(who)}</small></span>
+      <b>${money(sum(bill.paid))}</b> ✎</button>`
+  }).join('') || '<p class="empty">No expenses recorded yet.</p>'
+  document.querySelectorAll('.item').forEach((b,i)=>b.onclick=()=>expense(modal,i))
+}
+function confirmChange(title,content,action){
+  dialog(title,content+'<p role="alert"></p><div class="actions"><button>Cancel</button><button class="primary">'+(title==='Edit group'?'Save changes':title)+'</button></div>')
+  $('.actions button',modal).onclick=()=>modal.close()
+  $('.primary',modal).onclick=action
+}
+$('.history .muted').onclick=()=>confirmChange('Clear expenses','<p>Remove all expenses for everyone?</p>',()=>save({...group,items:[]}))
+$('.editGroup').onclick=()=>confirmChange('Edit group','<p>These names appear on bills. Sign-in names stay the same.</p>'+
+  group.names.map((n,i)=>`<label class="rename">${avatar(n,i)}<input aria-label="Person ${i+1}" maxlength="18" value="${esc(n)}"></label>`).join(''),()=>{
+    const updated=Array.from(modal.querySelectorAll('input'),el=>el.value.trim())
+    if(updated.includes('')||new Set(updated.map(n=>n.toLowerCase())).size!==5)
+      return $('[role=alert]',modal).textContent='Enter five different names.'
+    save({...group,names:updated})
+  })
+function expense(parent,index=-1){
+  const bill=group.items[index], form=$('#bill').content.firstElementChild.cloneNode(true)
+  const {amount,payer,note}=form.elements
+  let selected=bill?members(bill):names.map(()=>true)
+  parent.replaceChildren(form)
+  const noteButton=$('.noteLink',form)
+  noteButton.onclick=()=>{note.parentElement.hidden=false;noteButton.hidden=true;note.focus()}
+  if(bill){
+    parent.className=''
+    $('h2',form).id='heading'
+    $('h2',form).textContent='Edit expense'
+    noteButton.textContent='✕'
+    noteButton.setAttribute('aria-label','Close')
+    noteButton.onclick=()=>modal.close()
+    note.parentElement.hidden=false
+    note.value=bill.title
+    amount.value=sum(bill.paid)/100
+    $('.primary',form).textContent='Save changes'
+    $('.warning',form).hidden=isEven(bill)
+    $('.danger',form).hidden=false
+    $('.danger',form).onclick=()=>confirmChange('Delete expense','<p>Remove “'+esc(bill.title)+'” from the group?</p>',
+      ()=>save({...group,items:group.items.filter((_,i)=>i!==index)}))
+  }
+  group.names.forEach((name,i)=>{
+    payer.add(new Option(name,i))
+    const number=document.createElement('button')
+    number.type='button'
+    number.textContent=i+1
+    number.onclick=()=>{selected=resizeGroup(selected,i+1,+payer.value);update()}
+    $('.numbers',form).append(number)
+    const label=document.createElement('label')
+    label.innerHTML=`<span class="check"><input type="checkbox"><svg viewBox="0 0 24 24"><path d="m4 12 5 5 11-11" stroke="currentColor" fill="none" stroke-width="3"/></svg></span><span>${esc(name)}</span><span class="portion"></span>${avatar(name,i)}`
+    $('input',label).onchange=e=>{selected[i]=e.target.checked;update()}
+    $('.participants',form).append(label)
+  })
+  payer.value=bill?bill.paid.findIndex(Boolean):slot
+  function update(){
+    const total=parseAmount(amount.value), count=selected.filter(Boolean).length
+    const shares=equal(total,selected)
+    form.querySelectorAll('.numbers button').forEach((b,i)=>b.setAttribute('aria-pressed',count===i+1))
+    form.querySelectorAll('.participants label').forEach((l,i)=>{
+      l.classList.toggle('included',selected[i])
+      $('input',l).checked=selected[i]
+      $('.portion',l).textContent=selected[i]&&total?money(shares[i]):'—'
+    })
+    $('.splitSummary',form).textContent=!count?'Select at least one person.':!total?
+      (amount.value?'Enter a positive total up to ₹10,00,00,000 with up to two decimal places.':''):
+      total%count?'Extra paise are allocated in group order.':money(total/count)+' each'
+    $('.primary',form).disabled=!total||!count
+  }
+  amount.oninput=update
+  update()
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const total=parseAmount(amount.value)
+    if(!total||!selected.some(Boolean))return
+    const entry={title:note.value.trim()||'Expense',paid:names.map((_,i)=>+payer.value===i?total:0),selected:[...selected],share:equal(total,selected)}
+    const items=bill?group.items.map((x,i)=>i===index?entry:x):[entry,...group.items]
+    save({...group,items},!bill)
+  }
+  if(bill) modal.showModal()
+}
+start()

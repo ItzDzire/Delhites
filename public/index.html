@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Delhites | Group expenses</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/passkeys.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header hidden>
+  <nav aria-label="Main">
+    <a href="/" class="brand"><img src="/delhites.webp" width="99" height="66" alt="Delhites"></a>
+    <a href="/source" class="navlink"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg>Source code</a>
+    <button class="editGroup" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21v-2a5 5 0 015-5h3a5 5 0 015 5v2M9.5 3a4 4 0 100 8 4 4 0 100-8M17 4a4 4 0 010 7m1 3a5 5 0 014 5v2"/></svg>Edit group</button>
+    <button class="manageKeys"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 13a6 6 0 10-1 3L16 21h5v-4h-3v-3h-3zM7 8v1"/></svg>Passkeys</button>
+    <button class="signout">Sign out</button>
+  </nav>
+</header>
+<main class="welcome">
+  <div class="city"><img class="cityArt" src="/delhites.webp" width="540" height="360" alt="Delhites"></div>
+  <section class="login" aria-live="polite">Loading group…</section>
+</main>
+<main class="home" hidden>
+  <section class="overview" id="summary"><div><h1>Total group spend</h1><strong>…</strong><p></p></div></section>
+  <div class="shortcuts"><a href="#add">Add expense</a><a href="#settle">Payments</a><a href="#history">History</a></div><aside class="entry"><p class="offline" role="alert" hidden></p><div id="add"></div></aside>
+  <div class="ledger">
+    <section class="payments" id="settle"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>Who pays whom</h2><button class="muted" hidden>Copy payments</button></div><div id="due"></div></section>
+    <section class="balances">
+      <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V9m8 11V4m8 16v-7"/></svg>Balances</h2>
+      <div class="tableScroll"><table>
+        <thead><tr><th>Person</th><th>Paid</th><th>Share</th><th>Balance</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+    <section class="history" id="history"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 5h4"/></svg>Expenses</h2><button class="muted" hidden>Clear all</button></div><div id="items"></div></section>
+  </div>
+</main>
+<template id="bill">
+  <form class="expenseForm">
+    <div class="row formHead"><h2>Add expense</h2><button type="button" class="noteLink">+ Add note</button></div>
+    <fieldset>
+      <label class="field" hidden>Note<input name="note" maxlength="50" placeholder="Dinner, cab, groceries…"></label>
+      <div class="pair">
+        <label class="field">Bill total<span class="amount"><span>₹</span><input name="amount" inputmode="decimal" maxlength="12" placeholder="0.00" required></span></label>
+        <label class="field">Paid by<span class="select"><select name="payer"></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span></label>
+      </div>
+      <div class="row groupSize"><span>Split between</span><div class="numbers" role="group" aria-label="Number of people"></div></div>
+      <div class="participants"></div>
+      <div class="splitSummary" aria-live="polite"></div>
+      <p class="warning" hidden>Saving this older expense will divide it equally.</p>
+      <p role="alert"></p>
+      <div class="actions"><button class="danger" type="button" hidden>Delete</button><button class="primary">Add expense</button></div>
+    </fieldset>
+  </form>
+</template>
+<main class="source" hidden>
+  <div class="top row"><h1>Source code</h1><div class="sourceButtons"><a class="primary download" download="Delhites.zip">Download ZIP</a><button id="lock">Lock</button></div></div>
+  <section class="viewer"><aside></aside><div class="code"><div class="row"><strong></strong><button>Copy</button></div><pre tabindex="0"></pre></div></section>
+</main>
+<dialog aria-labelledby="heading"></dialog>
+</body></html>
