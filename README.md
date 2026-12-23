@@ -42,7 +42,7 @@ Run `npm test` after building. Set TEST_DATABASE_URL to a disposable local datab
 
 Tap the online count beside Monthly report to see each profile's status and latest successful login in India Standard Time. Registration, password sign-in and passkey sign-in set the last login time. Reopening the app with a valid session leaves it unchanged. Existing accounts show “Last login unavailable” until their next successful login.
 
-While the signed-in page is visible it checks in every 20 seconds. Any unexpired session active within 60 seconds counts as online. Closing or hiding the app can take about 80 seconds to show as offline on another device. Signing out removes that device's session immediately. A different active device can keep the same member online.
+While visible, the app checks in every 15 seconds. A server-sent event prompts other devices to refresh on sign-in, sign-out and activity. The browser checks local expiry every 10 milliseconds. Browser scheduling and network latency affect delivery. The 15-second check also provides fallback across separate server instances. Any unexpired session active within 60 seconds counts as online. A hidden or closed app ages out one minute after its last check-in. Login times are shown in IST including seconds. Signing out removes that device's session immediately. A different active device can keep the same member online.
 
 Only signed-in members can read activity in the app. The public profile picker discloses the feature. No historical login list, IP addresses or device identifiers are added. Migration 003 adds two nullable timestamps to the protected profiles and sessions tables.
 

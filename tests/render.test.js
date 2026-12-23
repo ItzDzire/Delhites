@@ -129,6 +129,8 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   const original=cookie
   cookie=''
   await call('api/presence',{},401)
+  await call('api/presence',null,401)
+  await call('api/activity-events',null,401)
   assert(!JSON.stringify(await call('api/account')).includes('lastLogin'))
   const second={...user,slot:1,password:randomUUID()}
   await call('api/account',second)
@@ -140,7 +142,7 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   const roster=async()=> (await call('api/presence',{})).members
   const other=async()=> (await roster()).find(record=>record.slot===1)
   assert.equal((await roster()).length,2)
-  assert.deepEqual(Object.keys(await other()).sort(),['lastLogin','online','slot'])
+  assert.deepEqual(Object.keys(await other()).sort(),['lastLogin','online','remainingMs','slot'])
   const lastLogin=(await other()).lastLogin
   assert(Number.isFinite(Date.parse(lastLogin)))
   await call('api/account',{action:'logout'})
@@ -153,10 +155,13 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   cookie=secondDevice
   await call('api/presence',{},401)
   cookie=firstDevice
-  assert.deepEqual(await other(),{slot:1,online:true,lastLogin})
+  const resumed=await other()
+  assert(resumed.online && resumed.remainingMs>0 && resumed.remainingMs<=60000)
+  assert.equal(resumed.lastLogin,lastLogin)
+  assert.match(lastLogin,/T\d\d:\d\d:\d\d\./)
   await call('api/account',{action:'logout'})
   cookie=original
-  assert.deepEqual(await other(),{slot:1,online:false,lastLogin})
+  assert.deepEqual(await other(),{slot:1,online:false,lastLogin,remainingMs:0})
   const issue={action:'issue',slot:4,password}
   await call('api/recovery',{...issue,password:'wrong'},403)
   await call('api/recovery',{...issue,slot:0},401)

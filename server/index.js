@@ -1,3 +1,4 @@
+import {subscribe,notify,closeStreams} from './events.js'
 import {createServer} from 'node:http'
 import {port,siteOrigin} from './config.js'
 import {pool,migrate} from './db.js'
@@ -25,7 +26,9 @@ const server = createServer(async (req,res) => {
       method:req.method, headers:req.headers,
       body:body.length ? Buffer.concat(body) : undefined
     })
+    if(req.method==='GET' && req.url==='/api/activity-events') return await subscribe(request,res)
     const response = await router.fetch(request)
+    await notify(request,response)
     const headers = Object.fromEntries(response.headers)
     if (response.headers.has('set-cookie')) headers['set-cookie']=response.headers.getSetCookie()
     res.writeHead(response.status,headers)
@@ -48,6 +51,7 @@ try {
   process.exitCode=1
 }
 function shutdown() {
+  closeStreams()
   server.close(async()=>{await pool.end()})
   setTimeout(()=>process.exit(1),12000).unref()
 }

@@ -1,10 +1,12 @@
+import * as presence from '../server/presence.js'
+import * as recovery from '../server/recovery.js'
 import * as account from '../server/account.js'
 import * as group from '../server/group.js'
 import * as passkeys from '../server/passkeys.js'
 import * as source from '../server/source.js'
 import assets from '../work/assets.json' with { type: 'json' }
 
-const routes = new Map(Object.entries({account,group,passkeys,source}))
+const routes = new Map(Object.entries({account,group,passkeys,source,recovery,presence}))
 export default {
   async fetch(request) {
     const path = new URL(request.url).pathname
@@ -18,7 +20,7 @@ export default {
     const file = ['/','/source','/source/'].includes(path) ? 'index.html' : path.slice(1)
     if (!Object.hasOwn(assets,file)) return new Response(null,{status:404})
     const {data,type} = assets[file]
-    const payload = type==='image/webp' ? Uint8Array.from(atob(data),c=>c.charCodeAt(0)) : data
+    const payload = ['image/webp','image/png'].includes(type) ? Uint8Array.from(atob(data),c=>c.charCodeAt(0)) : data
     return new Response(request.method==='HEAD'?null:payload,{headers:{
       'Content-Type':type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff',
       'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"

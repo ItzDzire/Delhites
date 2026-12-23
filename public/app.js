@@ -478,9 +478,9 @@ start()
 function startPresence(){
   const link=$('.activityLink')
   const fmt=new Intl.DateTimeFormat('en-IN',{
-    timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true
+    timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true
   })
-  let state, pending=false
+  let state, pending=false, queued=false, renew=false, stream, timer
   function draw(){
     const count=state?.filter(m=>m.online).length
     link.lastElementChild.textContent=state?count+' online':'Group activity'
@@ -502,25 +502,57 @@ function startPresence(){
         <small>${last}</small></div></li>`
     }).join('')
   }
-  async function refresh(){
-    if(document.hidden || pending) return
-    if(!navigator.onLine){state=null;draw();return}
+  function expire(){
+    if(!state) return
+    const now=performance.now()
+    let changed=false
+    for(const m of state){
+      if(m.online && now>=m.deadline){m.online=false;changed=true}
+    }
+    if(changed) draw()
+  }
+  async function refresh(touch=true){
+    if(document.hidden || !navigator.onLine) return
+    renew ||= touch
+    if(pending){queued=true;return}
     pending=true
+    const beat=renew
+    renew=false
+    const sent=performance.now()
     try{
-      const update=await api('presence',{})
+      const update=await api('presence',beat?{}:undefined)
       if(update.slot!==slot){location.reload();return}
-      state=update.members
+      if(!navigator.onLine) return
+      const received=performance.now()
+      state=update.members.map(m=>({...m,deadline:(received+sent)/2+m.remainingMs}))
     }catch{state=null}
-    finally{pending=false;draw()}
+    finally{
+      pending=false
+      draw()
+      if(queued){queued=false;refresh(false)}
+    }
   }
   link.onclick=()=>{
     dialog('Group activity','<p class="sub">Last login times are in India Standard Time.</p><ul class="activityList"></ul><p class="sub">Online means Delhites was open in a visible tab or app within the last minute.</p>','activityDialog')
     draw()
     refresh()
   }
-  document.addEventListener('visibilitychange',refresh)
-  window.addEventListener('online',refresh)
-  window.addEventListener('offline',()=>{state=null;draw()})
-  setInterval(refresh,20000)
-  refresh()
+  function connect(){
+    stream?.close()
+    clearInterval(timer)
+    if(!navigator.onLine){state=null;draw();return}
+    if(document.hidden) return
+    // Only local expiration runs at 10 ms. Network updates are event driven.
+    timer=setInterval(expire,10)
+    refresh()
+    if(window.EventSource){
+      stream=new EventSource('/api/activity-events')
+      stream.onmessage=event=>{if(event.data==='changed'||!pending) refresh(false)}
+    }
+  }
+  document.addEventListener('visibilitychange',connect)
+  window.addEventListener('online',connect)
+  window.addEventListener('offline',connect)
+  setInterval(()=>refresh(),15000)
+  connect()
 }
