@@ -13,6 +13,7 @@
     "@simplewebauthn/server": "13.3.3",
     "@tesseract.js-data/eng": "1.0.0",
     "fflate": "0.7.4",
+    "pdfmake": "0.2.20",
     "pg": "^8.23.1",
     "tesseract.js": "6.0.1"
   },

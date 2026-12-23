@@ -399,3 +399,10 @@ textarea[name=receipt]{height:112px;resize:vertical;font-size:.9rem}
 .byExact .splitSummary{padding:9px;background:#e1f7ee;border-radius:10px;font-size:.93rem}
 .byExact .splitSummary.negative{background:#ffe5dc;color:#942b15}
 @media(max-width:380px){.byExact .avatar{display:none}.splitMode button{font-size:.78rem}}
+.period{flex-wrap:wrap}
+.exports{display:flex;align-items:center;gap:16px}
+.exports .pdf{border:var(--line);background:#ffda66;padding:9px 14px;border-radius:10px;box-shadow:2px 2px var(--ink);font-size:.9rem}
+@media(max-width:590px){
+ .report .period select{max-width:100%;width:100%}
+ .exports{width:100%;justify-content:space-between}
+}

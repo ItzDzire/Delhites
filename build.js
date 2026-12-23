@@ -7,7 +7,7 @@ import {zipSync} from 'fflate'
 const files={}, zip={}, assets={}
 const types={png:'image/png',webmanifest:'application/manifest+json',html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp'}
 const paths=['public/index.html','public/style.css','public/app.js','public/split.js','public/names.js','public/favicon.svg',
-  'public/receipt.js','public/reports.js','public/install.js','public/sw.js','public/manifest.webmanifest',
+  'public/pdf.js','public/receipt.js','public/reports.js','public/install.js','public/sw.js','public/manifest.webmanifest',
   'public/icon-192.png','public/icon-512.png','public/icon-180.png','public/maskable-512.png',
   'public/delhites.webp','public/skyline.webp','public/portraits.webp',
   'worker/index.js','build.js','package.json','package-lock.json','README.md','render.yaml','.env.example','.gitignore',
@@ -20,6 +20,7 @@ for(const path of paths){
   if(path.startsWith('public/')) assets[path.slice(7)]={type:types[path.split('.').pop()],data:bytes.toString(binary?'base64':'utf8')}
 }
 assets['passkeys.js']={type:types.js,data:read('node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js','utf8')}
+for(const name of ['pdfmake.min.js','vfs_fonts.js']) assets[name]={type:types.js,data:read('node_modules/pdfmake/build/'+name,'utf8')}
 const revision=createHash('sha256').update(JSON.stringify(assets)).digest('hex').slice(0,16)
 assets['sw.js'].data=assets['sw.js'].data.replace('__REVISION__',revision)
 mkdirSync('work',{recursive:true})

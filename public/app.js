@@ -1,3 +1,4 @@
+import {downloadPDF} from './pdf.js'
 import {enableInstall} from './install.js'
 import {scanReceipt} from './receipt.js'
 import {categories,today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
@@ -504,7 +505,7 @@ $('.reportLink').onclick=()=>{
   const months=[...periods].sort().reverse()
   if(undated) months.push('undated')
   dialog('Monthly report',`<div class="period row"><select aria-label="Report month">${months.map(m=>`<option value="${m}">${labelMonth(m)}</option>`).join('')}</select>
-    <button class="muted">Download CSV</button></div><div class="reportBody" aria-live="polite"></div>`,'report')
+    <div class="exports"><button class="muted csv">Download CSV</button><button class="pdf">Download PDF</button></div></div><p class="pdfError" role="alert"></p><div class="reportBody" aria-live="polite"></div>`,'report')
   const select=$('.period select')
   select.value=current
   function draw(){
@@ -523,8 +524,19 @@ $('.reportLink').onclick=()=>{
         <h3>Expense details</h3>
         ${items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(b=>`<div class="payment"><span>${esc(b.title)}<br><small>${esc(b.category||'Other')} · ${labelDate(b.date)} · ${esc(people[b.paid.findIndex(Boolean)])} paid${b.exact?'<br>'+esc(exactLabel(b,people)):b.parts?'<br>'+esc(ratioLabel(b,people)):''}</small></span><strong>${money(sum(b.paid))}</strong></div>`).join('')}`:
       '<p class="empty">No expenses for this month.</p>'}`
-    const download=$('.period button')
+    const download=$('.period .csv')
     download.disabled=!items.length&&!data.repayments.length
+    const pdf=$('.period .pdf'),error=$('.pdfError')
+    error.textContent=''
+    pdf.disabled=download.disabled
+    pdf.onclick=async()=>{
+      pdf.disabled=select.disabled=true
+      pdf.textContent='Preparing…'
+      error.textContent=''
+      try{await downloadPDF(people,period,data,slot)}
+      catch{error.textContent='Could not create the PDF. Check your connection and retry, or download the CSV.'}
+      finally{pdf.disabled=select.disabled=false;pdf.textContent='Download PDF'}
+    }
     download.onclick=()=>{
       const a=document.createElement('a')
       a.href=URL.createObjectURL(new Blob([csv(people,period,data)],{type:'text/csv;charset=utf-8'}))

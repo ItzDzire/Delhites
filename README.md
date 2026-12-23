@@ -65,3 +65,7 @@ Deploy with the updated package and lockfile. The build serves the new app modul
 ## Exact amounts
 
 Choose Exact amounts and type a rupee value for each selected person, including zero where applicable. Leave the total blank to calculate it automatically, or enter a bill total to check the amounts against it. Each share supports two decimal places. The payer can be outside the selection. History and reports retain the exact shares.
+
+## PDF reports
+
+Open Monthly report, choose a month or Undated expenses, and select Download PDF. The browser loads pdfmake and its bundled fonts from the app on demand. The A4 file includes spending, your share, all member balances, repayments, categories and per-person expense shares. It omits receipt text and images. Repayments affect net balances only. The file contains private group data, so share it carefully.
