@@ -111,6 +111,11 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   await call('api/group',{version:0,data:{...data,items:[{...data.items[0],date:'2026-02-30'}]}},400)
   await call('api/group',{version:0,data},204)
   await call('api/group',{version:0,data},409)
+  const tooMuch={from:0,to:4,date:'2025-01-01',amount:9999999}
+  await call('api/group',{version:1,data:{...data,repayments:[tooMuch]}},400)
+  await call('api/group',{version:1,data:{...data,repayments:[{...tooMuch,amount:-5}]}},400)
+  await call('api/group',{version:1,data:{...data,items:[{...ratio,category:'Invalid'}]}},400)
+  await call('api/group',{version:1,data:{...data,items:[{...ratio,receipt:'a'.repeat(3001)}]}},400)
   await call('api/source',{password:'wrong'},403)
   const bundle=await call('api/source',{password:sourcePassword})
   assert(bundle.zip && !JSON.stringify(bundle).includes(sourcePassword))

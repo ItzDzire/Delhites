@@ -36,7 +36,7 @@
   <div class="shortcuts"><a href="#add">Add expense</a><a href="#settle">Payments</a><a href="#history">History</a></div><aside class="entry"><p class="offline" role="alert" hidden></p><button class="setupRecovery muted" hidden>Set up password recovery →</button><div id="add"></div></aside>
   <div class="ledger">
     <button class="install muted" hidden>Install Delhites on this device</button>
-    <section class="payments" id="settle"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>Who pays whom</h2><button class="muted" hidden>Copy payments</button></div><div id="due"></div></section>
+    <section class="payments" id="settle"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>Who pays whom</h2><button class="muted" hidden>Copy payments</button></div><div id="due"></div><div id="repaid"></div></section>
     <section class="balances">
       <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V9m8 11V4m8 16v-7"/></svg>Balances</h2>
       <div class="tableScroll"><table>
@@ -44,7 +44,7 @@
         <tbody></tbody>
       </table></div>
     </section>
-    <section class="history" id="history"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 5h4"/></svg>Expenses</h2><button class="muted" hidden>Clear all</button></div><div id="items"></div></section>
+    <section class="history" id="history"><div class="row"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 5h4"/></svg>Expenses</h2><button class="muted" hidden>Clear all</button></div><select id="categoryFilter" aria-label="Filter expenses by category"><option value="">All categories</option></select><div id="items"></div></section>
   </div>
 </main>
 <template id="bill">
@@ -52,6 +52,13 @@
     <div class="row formHead"><h2>Add expense</h2><button type="button" class="noteLink">+ Add note</button></div>
     <fieldset>
       <label class="field" hidden>Note<input name="note" maxlength="50" placeholder="Dinner, cab, groceries…"></label>
+      <div class="pair receiptTools">
+        <label class="field">Category<select name="category"></select></label>
+        <button type="button" class="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 8h10M7 12h10M7 16h6"/></svg>Scan receipt</button>
+      </div>
+      <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" hidden>
+      <p class="scanStatus sub" role="status"></p>
+      <label class="field" hidden>Receipt items<textarea name="receipt" maxlength="3000"></textarea></label>
       <div class="pair">
         <label class="field">Bill total<span class="amount"><span>₹</span><input name="amount" inputmode="decimal" maxlength="12" placeholder="0.00" required></span></label>
         <label class="field">Paid by<span class="select"><select name="payer"></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span></label>

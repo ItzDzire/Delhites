@@ -370,3 +370,18 @@ dialog h3{font-size:1.04rem;margin:18px 0 5px}
  .byRatio .avatar{display:none}
  .stepper button{width:32px}
 }
+.receiptTools{align-items:end;margin-bottom:14px}
+.receiptTools select,#categoryFilter{appearance:auto;padding-right:6px}
+.scan,.record{background:#fff;border:1.5px solid var(--ink);border-radius:10px;min-height:48px;padding:6px;font-size:.92rem}
+.scanStatus:not(:empty){margin:0 0 12px}
+textarea[name=receipt]{height:112px;resize:vertical;font-size:.9rem}
+#categoryFilter{margin-bottom:6px}
+.debt{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0}
+.debt+.debt,#repaid details{border-top:1px solid #10243a24}
+.debt .payment{flex:1 1 310px;padding:0;flex-wrap:wrap}
+.record{font-size:.84rem;min-height:37px;padding:6px 12px;margin-left:auto}
+.record:hover,.scan:hover{background:#ffda66;color:var(--ink)}
+#repaid summary{font-weight:bold;color:var(--jade);padding-top:12px;cursor:pointer}
+.repay .field,.repay .primary{margin-top:16px;width:100%}
+.repay .remaining{margin-top:8px;font-size:.93rem;color:var(--jade)}
+@media(max-width:380px){.scan svg{display:none}}

@@ -1,3 +1,4 @@
+import {serveOCR} from './ocr.js'
 import {subscribe,notify,closeStreams} from './events.js'
 import {createServer} from 'node:http'
 import {port,siteOrigin} from './config.js'
@@ -6,6 +7,7 @@ import router from '../worker/index.js'
 
 const server = createServer(async (req,res) => {
   try {
+    if(req.url.startsWith('/ocr/'))return await serveOCR(req,res)
     if (req.url === '/healthz' && ['GET','HEAD'].includes(req.method)) {
       await pool.query('SELECT 1 FROM ledger LIMIT 1')
       res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'})

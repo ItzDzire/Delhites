@@ -51,3 +51,13 @@ Only signed-in members can read activity in the app. The public profile picker d
 Choose the payer, select the number of participants and tick the people sharing the bill. Choose **By ratio** and use the minus and plus buttons, or tap a number to pick 1–100 parts. For example, dividing ₹600 in a 1:2:3 ratio gives ₹100, ₹200 and ₹300. The payer can be excluded from the split. Use **Equal** at any time to go back to equal shares.
 
 The preview and server use integer paise. Leftover paise go to the largest fractional remainders, with ties decided in group order. The server checks each share before accepting the bill. History, reports and CSV files include the parts. Edit a saved bill to change the participants, weights or total. Weights are stored with the bill in the existing ledger. This feature requires no additional database migration.
+
+## Categories, scanner and repayments
+
+Select a category when adding or editing an expense. Use the category filter in Expenses to browse bills without changing group totals. Existing uncategorised bills display as Other.
+
+Scan receipt accepts JPG, PNG and WebP images up to 12 MB. A browser worker loads the English Tesseract model from the app on demand. The image stays on the device. Review the amount and editable item text before saving. The group can see saved text in the expense editor and CSV. Remove private details first. Clear, straight photos with printed English labels and prices at the end of each line work best. If recognition misses a total, enter it manually. Item text is limited to 3,000 characters and does not determine the split.
+
+Under Who pays whom, choose Mark as settled and confirm the amount already transferred. Reduce the prefilled amount for a partial repayment. This records a payment and never sends money. Any signed-in group member can record repayments and undo the latest one in Repayment history. Payments remain in history if a bill changes, so the suggested transfers may reverse. Clear all explicitly removes both bills and repayments. Monthly net movement includes repayments dated in that month. The dashboard shows the all-time balance.
+
+Deploy with the updated package and lockfile. The build serves the new app module and the Node server serves pinned OCR resources. No external OCR key or new database migration is required.

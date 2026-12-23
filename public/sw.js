@@ -1,6 +1,6 @@
 // The build replaces this identifier whenever any public resource changes.
 const cacheName='delhites-shell-__REVISION__'
-const shell=['/','/style.css','/app.js','/split.js','/names.js','/reports.js','/install.js',
+const shell=['/','/style.css','/app.js','/split.js','/names.js','/reports.js','/receipt.js','/install.js',
   '/passkeys.js','/delhites.webp','/skyline.webp','/portraits.webp','/favicon.svg',
   '/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-180.png','/maskable-512.png']
 self.addEventListener('install',event=>{

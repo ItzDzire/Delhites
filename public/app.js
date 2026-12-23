@@ -1,5 +1,6 @@
 import {enableInstall} from './install.js'
-import {today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
+import {scanReceipt} from './receipt.js'
+import {categories,today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
 import {names} from './names.js'
 import {sum, equal, weighted, maxParts, ratioLabel, members, isEven, resizeGroup, parseAmount} from './split.js'
 
@@ -224,15 +225,16 @@ async function sync(){
     } else if($('.offline').textContent.includes('Retrying')) notice()
   } catch {notice('Could not refresh balances. Retrying…')}
 }
-async function save(data,reset=false){
+async function save(data,reset=false,clearAll=false){
   if(saving||version<0)return
   saving=true
   $('.home').inert=true
   modal.inert=true
   try{
-    await api('group',{version,data})
+    await api('group',{version,data,clearAll})
     version++
     group=data
+    if(reset||clearAll) $('#categoryFilter').value=''
     if(modal.open) modal.close()
     render()
     notice()
@@ -264,24 +266,27 @@ function render(){
   const copyButton=$('.payments button')
   copyButton.hidden=!due.length
   copyButton.onclick=()=>copy(due.map(p=>people[p.from]+' pays '+people[p.to]+' '+money(p.amount)).join('\n'),copyButton)
-  $('#due').innerHTML=due.map(p=>`<div class="payment"><span class="person">${avatar("",p.from)}${esc(people[p.from])}</span> <em>pays</em> <span class="person">${avatar("",p.to)}${esc(people[p.to])}</span><strong>${money(p.amount)}</strong></div>`).join('') ||
+  $('#due').innerHTML=due.map(p=>`<div class="debt"><div class="payment"><span class="person">${avatar("",p.from)}${esc(people[p.from])}</span> <em>pays</em> <span class="person">${avatar("",p.to)}${esc(people[p.to])}</span><strong>${money(p.amount)}</strong></div><button class="record">Mark as settled</button></div>`).join('') ||
     '<p class="empty">'+(items.length?'Everyone is settled up.':'No payments due.')+'</p>'
-  $('.history button.muted').hidden=!items.length
-  $('#items').innerHTML=items.map(bill=>{
+  renderRepayments(due)
+  $('.history button.muted').hidden=!items.length&&!group.repayments?.length
+  const category=$('#categoryFilter').value
+  $('#items').innerHTML=items.map((bill,index)=>{
+    if(category && (bill.category||'Other')!==category) return ''
     const selected=members(bill)
     const who=bill.parts?ratioLabel(bill,people):selected.every(Boolean)?'everyone':people.filter((_,i)=>selected[i]).join(', ')
-    return `<button class="item">${avatar("",bill.paid.findIndex(Boolean))}<span><strong>${esc(bill.title)}</strong>
-      <small>${labelDate(bill.date)} · Paid by ${esc(people[bill.paid.findIndex(Boolean)])} · Shared by ${esc(who)}</small></span>
+    return `<button class="item" data-index="${index}">${avatar("",bill.paid.findIndex(Boolean))}<span><strong>${esc(bill.title)}</strong>
+      <small>${esc(bill.category||'Other')} · ${labelDate(bill.date)} · Paid by ${esc(people[bill.paid.findIndex(Boolean)])} · Shared by ${esc(who)}</small></span>
       <b>${money(sum(bill.paid))}</b> ✎</button>`
-  }).join('') || '<p class="empty">No expenses recorded yet.</p>'
-  document.querySelectorAll('.item').forEach((b,i)=>b.onclick=()=>expense(modal,i))
+  }).join('') || '<p class="empty">No matching expenses.</p>'
+  document.querySelectorAll('.item').forEach(b=>b.onclick=()=>expense(modal,Number(b.dataset.index)))
 }
 function confirmChange(title,content,action){
   dialog(title,content+'<p role="alert"></p><div class="actions"><button>Cancel</button><button class="primary">'+(title==='Edit group'?'Save changes':title)+'</button></div>')
   $('.actions button',modal).onclick=()=>modal.close()
   $('.primary',modal).onclick=action
 }
-$('.history .muted').onclick=()=>confirmChange('Clear expenses','<p>Remove all expenses for everyone?</p>',()=>save({...group,items:[]}))
+$('.history .muted').onclick=()=>confirmChange('Clear expenses','<p>Remove all expenses and repayment history for everyone?</p>',()=>save({...group,items:[],repayments:[]},false,true))
 $('.editGroup').onclick=()=>confirmChange('Edit group','<p>These names appear on bills. Sign-in names stay the same.</p>'+
   group.names.map((n,i)=>`<label class="rename">${avatar(n,i)}<input aria-label="Person ${i+1}" maxlength="18" value="${esc(n)}"></label>`).join(''),()=>{
     const updated=Array.from(modal.querySelectorAll('input'),el=>el.value.trim())
@@ -302,7 +307,33 @@ function refreshParticipantNames(container){
 }
 function expense(parent,index=-1){
   const bill=group.items[index], form=$('#bill').content.firstElementChild.cloneNode(true)
-  const {amount,payer,note,billDate}=form.elements
+  const {amount,payer,note,billDate,category,receipt,photo}=form.elements
+  for(const c of categories) category.add(new Option(c,c))
+  category.value=bill?.category||'Other'
+  receipt.value=bill?.receipt||''
+  receipt.parentElement.hidden=!receipt.value
+  const scan=$('.scan',form), status=$('.scanStatus',form)
+  scan.onclick=()=>photo.click()
+  photo.onchange=async()=>{
+    const file=photo.files[0]
+    if(!file)return
+    photo.value=''
+    if((amount.value||receipt.value)&&!confirm('Replace the current total and items with the scan?'))return
+    scan.disabled=true
+    form.querySelector('fieldset').disabled=true
+    try{
+      const result=await scanReceipt(file,message=>status.textContent=message)
+      if(result.amount) amount.value=(result.amount/100).toFixed(2)
+      const extracted=result.items.join('\n')
+      receipt.value=extracted.slice(0,3000)
+      receipt.parentElement.hidden=false
+      status.textContent=(result.amount?'Check the detected total.':'No clear total. Enter it manually.')+' Review items before saving. Only the text is shared.'+(extracted.length>3000?' Only the first 3,000 characters fit.':'')
+      update()
+    }catch{
+      status.textContent='Could not scan. Try a clear JPG, PNG or WebP under 12 MB, or enter the details below.'
+      receipt.parentElement.hidden=false
+    }finally{form.querySelector('fieldset').disabled=false;scan.disabled=false}
+  }
   billDate.required=!bill || !!bill.date
   billDate.value=bill?(bill.date||''):today()
   let selected=bill?[...members(bill)]:names.map(()=>true)
@@ -388,7 +419,7 @@ function expense(parent,index=-1){
     e.preventDefault()
     const {total,shares,parts}=update()
     if(!total||!selected.some(Boolean))return
-    const entry={...(billDate.value?{date:billDate.value}:{}),title:note.value.trim()||'Expense',
+    const entry={category:category.value,...(receipt.value.trim()?{receipt:receipt.value.trim()}:{}),...(billDate.value?{date:billDate.value}:{}),title:note.value.trim()||'Expense',
       paid:names.map((_,i)=>+payer.value===i?total:0),selected:[...selected],share:shares,...(ratio?{parts}:{})}
     const items=bill?group.items.map((x,i)=>i===index?entry:x):[entry,...group.items]
     save({...group,items},!bill)
@@ -433,7 +464,7 @@ $('.setupRecovery').onclick=issueCode
 
 $('.reportLink').onclick=()=>{
   const current=today().slice(0,7)
-  const periods=new Set(group.items.map(periodOf))
+  const periods=new Set([...group.items,...(group.repayments||[])].map(periodOf))
   const undated=periods.delete('undated')
   periods.add(current)
   const months=[...periods].sort().reverse()
@@ -451,14 +482,15 @@ $('.reportLink').onclick=()=>{
     $('.reportBody').innerHTML=`<div class="reportTotal"><div><small>Group spend · ${items.length} ${items.length===1?'expense':'expenses'}</small><strong>${money(total,true)}</strong></div>
       <div><small>Your share</small><strong>${money(share[slot],true)}</strong></div></div>
       ${undated?'<p class="sub">'+(period==='undated'?'Edit these bills in History to add dates.':'Older bills without dates are listed under Undated expenses.')+'</p>':''}
+      ${data.repayments.length?`<h3>Repayments</h3>${data.repayments.map(p=>`<p>${labelDate(p.date)} · ${esc(people[p.from])} → ${esc(people[p.to])} · ${money(p.amount)}</p>`).join('')}`:''}
       ${items.length?`<div class="tableScroll"><table><thead><tr><th>Person</th><th>Paid</th><th>Share</th><th>Net</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <h3>Payments for this period</h3><p class="sub">For outstanding balances across all months, see Who pays whom.</p>
+        <h3>Net movement this month</h3><p class="sub">Includes repayments made this month. Use Who pays whom for current debts.</p>
         ${payments.map(p=>`<div class="payment">${esc(people[p.from])} pays ${esc(people[p.to])}<strong>${money(p.amount)}</strong></div>`).join('')||'<p>Everyone is settled up.</p>'}
         <h3>Expense details</h3>
-        ${items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(b=>`<div class="payment"><span>${esc(b.title)}<br><small>${labelDate(b.date)} · ${esc(people[b.paid.findIndex(Boolean)])} paid${b.parts?'<br>'+esc(ratioLabel(b,people)):''}</small></span><strong>${money(sum(b.paid))}</strong></div>`).join('')}`:
+        ${items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(b=>`<div class="payment"><span>${esc(b.title)}<br><small>${esc(b.category||'Other')} · ${labelDate(b.date)} · ${esc(people[b.paid.findIndex(Boolean)])} paid${b.parts?'<br>'+esc(ratioLabel(b,people)):''}</small></span><strong>${money(sum(b.paid))}</strong></div>`).join('')}`:
       '<p class="empty">No expenses for this month.</p>'}`
     const download=$('.period button')
-    download.disabled=!items.length
+    download.disabled=!items.length&&!data.repayments.length
     download.onclick=()=>{
       const a=document.createElement('a')
       a.href=URL.createObjectURL(new Blob([csv(people,period,data)],{type:'text/csv;charset=utf-8'}))
@@ -555,4 +587,42 @@ function startPresence(){
   window.addEventListener('offline',connect)
   setInterval(()=>refresh(),15000)
   connect()
+}
+
+for(const category of categories) $('#categoryFilter').add(new Option(category,category))
+$('#categoryFilter').onchange=render
+function renderRepayments(due){
+  const payments=group.repayments||[]
+  const describe=p=>esc(group.names[p.from])+' → '+esc(group.names[p.to])
+  document.querySelectorAll('#due .record').forEach((button,i)=>{
+    const p=due[i]
+    button.onclick=()=>{
+      dialog('Mark as settled',`<p>${describe(p)} · <b>${money(p.amount)} due</b></p>
+        <p class="sub">Record money already paid. This won’t transfer funds.</p>
+        <form class="repay"><label class="field">Amount repaid (₹)<input required inputmode="decimal" maxlength="14" value="${(p.amount/100).toFixed(2)}"></label>
+        <p class="remaining"></p><p role="alert"></p><button class="primary">Record repayment</button></form>`)
+      const input=$('.repay input')
+      function preview(){
+        const amount=parsePayment(input.value)
+        const ok=amount>0 && amount<=p.amount
+        $('.repay button').disabled=!ok
+        $('.remaining').textContent=!ok?'Enter a positive amount up to '+money(p.amount):amount===p.amount?'Paid in full':money(p.amount-amount)+' left on this payment'
+      }
+      input.oninput=preview
+      preview()
+      $('.repay').onsubmit=e=>{
+        e.preventDefault()
+        const amount=parsePayment(input.value)
+        if(amount>0 && amount<=p.amount)save({...group,repayments:[{...p,amount,date:today()},...payments]})
+      }
+    }
+  })
+  const box=$('#repaid')
+  box.innerHTML=payments.length?`<details><summary>Repayment history (${payments.length})</summary>
+    ${payments.map((p,i)=>`<div class="payment"><span>${describe(p)}<br><small>${labelDate(p.date)}</small></span><strong>${money(p.amount)}</strong>${i===0?'<button class="muted">Undo</button>':''}</div>`).join('')}</details>`:''
+  if(payments.length) $('button',box).onclick=()=>confirmChange('Undo repayment',`<p>Remove the latest payment of ${money(payments[0].amount)} from ${describe(payments[0])}?</p>`,()=>save({...group,repayments:payments.slice(1)}))
+}
+function parsePayment(input){
+  const match=/^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(input.trim())
+  return match?Number(match[1])*100+Number((match[2]||'').padEnd(2,'0')):0
 }

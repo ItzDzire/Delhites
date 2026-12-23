@@ -7,7 +7,7 @@ import {zipSync} from 'fflate'
 const files={}, zip={}, assets={}
 const types={png:'image/png',webmanifest:'application/manifest+json',html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp'}
 const paths=['public/index.html','public/style.css','public/app.js','public/split.js','public/names.js','public/favicon.svg',
-  'public/reports.js','public/install.js','public/sw.js','public/manifest.webmanifest',
+  'public/receipt.js','public/reports.js','public/install.js','public/sw.js','public/manifest.webmanifest',
   'public/icon-192.png','public/icon-512.png','public/icon-180.png','public/maskable-512.png',
   'public/delhites.webp','public/skyline.webp','public/portraits.webp',
   'worker/index.js','build.js','package.json','package-lock.json','README.md','render.yaml','.env.example','.gitignore',
