@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: delhites
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SOURCE_PASSWORD
+        sync: false
+      - key: GROUP_CODE
+        sync: false
