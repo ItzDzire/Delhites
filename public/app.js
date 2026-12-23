@@ -1,7 +1,7 @@
 import {downloadPDF} from './pdf.js'
 import {enableInstall} from './install.js'
 import {scanReceipt} from './receipt.js'
-import {categories,today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
+import {personalReport,categories,today,report,csv,labelDate,labelMonth,periodOf} from './reports.js'
 import {names} from './names.js'
 import {sum, equal, exactAmounts, weighted, maxParts, ratioLabel, members, isEven, resizeGroup, parseAmount} from './split.js'
 
@@ -119,6 +119,7 @@ function enter({slot:i,recoveryReady,recoveryCode}) {
   if(recoveryCode) showCode(recoveryCode)
   startPresence()
   if(source) return showSource()
+  loadProfile().catch(()=>{})
   $('.welcome').hidden=true
   $('.home').hidden=false
   if(modal.open) modal.addEventListener("close",sync,{once:true})
@@ -260,6 +261,7 @@ function render(){
   const {names:people,items}=group
   const {paid,share,net,payments:due}=report(group)
   $('.reportLink').disabled=false
+  document.querySelector(".mySpend").disabled=false
   $('.editGroup').disabled=false
   $('.overview strong').textContent=money(sum(paid),true)
   $('.overview p').textContent=items.length+(items.length===1?' expense':' expenses')+' · 5 people'
@@ -671,4 +673,71 @@ function renderRepayments(due){
 function parsePayment(input){
   const match=/^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(input.trim())
   return match?Number(match[1])*100+Number((match[2]||'').padEnd(2,'0')):0
+}
+
+const icons=['','🛺','🦊','🐼','🐯','🚀','🎧']
+let preferences={}, profileRequest
+function identity(){
+  const icon=icons[preferences.icon]
+  return (icon?'<span class="myIcon">'+icon+'</span>':avatar('',slot))+
+    '<span>'+esc(preferences.nickname||names[slot])+'</span>'
+}
+function applyProfile(data){
+  preferences=data
+  $('.signout').innerHTML=identity()+'Sign out'
+}
+function loadProfile(){
+  if(!profileRequest) profileRequest=api('profile').then(applyProfile).finally(()=>profileRequest=null)
+  return profileRequest
+}
+$('.myProfile').onclick=async()=>{
+  dialog('My profile','<p>Loading…</p>','profileSettings')
+  const token=modal.lastElementChild
+  try {await loadProfile()} catch(e){token.textContent=e.message;return}
+  if(!token.isConnected)return
+  const {nickname='',icon=0,budget=0}=preferences
+  dialog('My profile',`<p>Only you see these settings. Your login and group name stay the same.</p>
+    <form><label>Nickname<input name="nickname" maxlength="24" placeholder="${esc(names[slot])}" value="${esc(nickname)}"></label>
+    <fieldset><legend>Avatar</legend><div class="iconChoices">${icons.map((symbol,i)=>`<label><input type="radio" name="icon" value="${i}" aria-label="${symbol||'Original portrait'}" ${icon===i?'checked':''}><span>${symbol||avatar('',slot)}</span></label>`).join('')}</div></fieldset>
+    <label>Monthly budget (₹)<input name="budget" inputmode="decimal" placeholder="No limit" value="${budget?(budget/100).toFixed(2):''}"></label>
+    <small>Applies to every month. Leave blank to remove.</small>
+    <p role="alert"></p><div class="row"><button type="button" class="muted defaults">Reset</button><button class="primary">Save profile</button></div></form>`,'profileSettings')
+  const form=$('form',modal), fields=form.elements
+  $('.defaults',form).onclick=()=>{fields.nickname.value=fields.budget.value='';fields.icon.value='0'}
+  form.onsubmit=handle($('.primary',form),async()=>{
+    const value=fields.budget.value.trim(), budget=parseAmount(value)
+    if(value&&!budget)throw Error('Enter ₹0.01 to ₹10,00,00,000 with up to two decimal places.')
+    applyProfile(await api('profile',{nickname:fields.nickname.value,icon:Number(fields.icon.value),budget}))
+    if(form.isConnected)modal.close()
+  },form)
+}
+
+document.querySelector(".mySpend").onclick=async()=>{
+  dialog("My spending","<p>Loading…</p>","report personal")
+  const pending=modal.lastElementChild
+  let unavailable=false
+  try {await loadProfile()} catch {unavailable=true}
+  if(!pending.isConnected)return
+  const current=today().slice(0,7)
+  const months=[...new Set([current,...group.items.map(periodOf),...(group.repayments||[]).map(periodOf)])].sort().reverse()
+  dialog('My spending',`<div class="row personalHead"><div class="person">${identity()}</div>
+    <select aria-label="Spending month">${months.map(m=>`<option value="${m}">${labelMonth(m)}</option>`).join('')}<option value="">All time</option></select></div>
+    ${unavailable?"<p>Profile unavailable. Budget may be out of date.</p>":""}
+    <div class="personalBody" aria-live="polite"></div><button class="muted settingsLink">Edit profile & budget</button>`,'report personal')
+  const select=$('select',modal)
+  select.value=current
+  $('.settingsLink').onclick=()=>$('.myProfile').click()
+  function draw(){
+    const {expenses,breakdown,spent,paid,balance}=personalReport(group,slot,select.value)
+    const budget=select.value&&select.value!=='undated'?preferences.budget:0
+    $('.personalBody').innerHTML=`<div class="reportTotal"><div><small>My share</small><strong>${money(spent,true)}</strong></div><div><small>I paid</small><strong>${money(paid,true)}</strong></div></div>
+      ${budget?`<div class="row"><b>Budget · ${money(budget)}</b><span class="${spent>budget?'negative':'positive'}">${money(budget-spent)} ${spent>budget?'over':'left'}</span></div><progress aria-label="Budget used" max="${budget}" value="${Math.min(spent,budget)}"></progress>`:''}
+      <p>Period balance after repayments · <b>${balance>0?'+':balance<0?'−':''}${money(balance,true)}</b></p>
+      <h3>My share by category</h3>
+      ${breakdown.map(({category,amount})=>`<div class="row"><b>${category}</b><span>${money(amount)}</span></div><progress aria-label="${category}" max="${spent}" value="${amount}"></progress>`).join('')||'<p>No expenses assigned to you for this period.</p>'}
+      ${expenses.length?`<h3>My expenses · ${expenses.length}</h3>`:''}
+      ${expenses.map(b=>`<div class="row spendItem"><div>${esc(b.title)}<br><small>${labelDate(b.date)} · ${esc(b.category||'Other')}</small></div><b>${money(b.share[slot],true)}</b></div>`).join('')}`
+  }
+  select.onchange=draw
+  draw()
 }

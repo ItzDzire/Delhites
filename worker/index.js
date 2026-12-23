@@ -1,3 +1,4 @@
+import * as profile from '../server/profile.js'
 import * as presence from '../server/presence.js'
 import * as recovery from '../server/recovery.js'
 import * as account from '../server/account.js'
@@ -6,7 +7,7 @@ import * as passkeys from '../server/passkeys.js'
 import * as source from '../server/source.js'
 import assets from '../work/assets.json' with { type: 'json' }
 
-const routes = new Map(Object.entries({account,group,passkeys,source,recovery,presence}))
+const routes = new Map(Object.entries({profile,account,group,passkeys,source,recovery,presence}))
 export default {
   async fetch(request) {
     const path = new URL(request.url).pathname

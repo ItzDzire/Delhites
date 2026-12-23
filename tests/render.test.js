@@ -132,16 +132,22 @@ test('production HTTP server with isolated Postgres schema', {skip: !process.env
   await call('api/account',{slot:4,password,action:'login'})
   assert.equal((await call('api/group')).version,2)
   const count=await admin.query('SELECT count(*) FROM '+schema+'.delhites_migrations')
-  assert.equal(count.rows[0].count,'3')
+  assert.equal(count.rows[0].count,'4')
+  const prefs={nickname:'D',icon:2,budget:12525}
+  await call('api/profile',{...prefs,budget:-1},400)
+  await call('api/profile',{...prefs,slot:1})
+  assert.deepEqual(await call('api/profile'),prefs)
   // Status is visible only to signed-in members. Multiple sessions are independent.
   const original=cookie
   cookie=''
+  await call('api/profile',null,401)
   await call('api/presence',{},401)
   await call('api/presence',null,401)
   await call('api/activity-events',null,401)
   assert(!JSON.stringify(await call('api/account')).includes('lastLogin'))
   const second={...user,slot:1,password:randomUUID()}
   await call('api/account',second)
+  assert.deepEqual(await call('api/profile'),{})
   const firstDevice=cookie
   cookie=''
   await call('api/presence',{},403,'https://other.example')

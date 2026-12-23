@@ -45,3 +45,13 @@ export function csv(names, period, data) {
     return '"'+text.replaceAll('"','""')+'"'
   }).join(',')).join('\r\n')+'\r\n'
 }
+
+export function personalReport(group,slot,period){
+  const {items,paid,share,net}=report(group,period)
+  const expenses=items.filter(b=>b.share[slot]>0).sort((a,b)=>(b.date||'').localeCompare(a.date||''))
+  const breakdown=categories.map(category=>({
+    category,
+    amount:sum(expenses.filter(b=>(b.category||'Other')===category).map(b=>b.share[slot]))
+  })).filter(row=>row.amount).sort((a,b)=>b.amount-a.amount)
+  return {expenses,breakdown,spent:share[slot],paid:paid[slot],balance:net[slot]}
+}

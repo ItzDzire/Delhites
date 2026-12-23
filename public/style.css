@@ -406,3 +406,18 @@ textarea[name=receipt]{height:112px;resize:vertical;font-size:.9rem}
  .report .period select{max-width:100%;width:100%}
  .exports{width:100%;justify-content:space-between}
 }
+
+.summaryActions .mySpend{background:#ffcf40}
+.profileSettings form{display:grid;gap:12px}
+.profileSettings fieldset{border:none;margin:0;padding:0;min-width:0}
+.iconChoices,.personalHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.iconChoices label{position:relative;cursor:pointer}
+.iconChoices input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer}
+.iconChoices label>span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;font-size:1.45rem;background:#eee}
+.iconChoices input:checked+span{background:#ffcf40;outline:2px solid var(--ink)}
+.iconChoices input:focus-visible+span{outline:3px solid teal}
+.personalHead select{width:auto;max-width:100%}
+.personalHead .person,.spendItem div,.signout span{overflow-wrap:anywhere;white-space:normal}
+.personal progress{width:100%;height:12px;accent-color:#007565;margin:4px 0 12px}
+.spendItem{border-top:1px solid #ddd;padding:10px 0}
+.personal .settingsLink{margin-top:16px}
